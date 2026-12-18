@@ -1,0 +1,88 @@
+name: macOS build
+
+on:
+  push:
+    branches: [dev, gnn-apple-m-fixes]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    # Homebrew only supports the three newest macOS releases, so the oldest
+    # image may have to build dependencies from source or fail to.
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        experimental: [false]
+        include:
+          - os: macos-14
+            experimental: true
+    env:
+      PREFIX: ${{ github.workspace }}/install
+      # Simulator and translator only; the Java GUI is built separately below.
+      CORE_SUBDIRS: common_utilities include Simulator prv2dim
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: brew install autoconf automake libtool pkgconf boost
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          /usr/bin/clang++ --version
+          java -version || true
+
+      - name: Bootstrap
+        run: ./bootstrap
+
+      - name: Configure
+        run: |
+          ./configure --prefix="$PREFIX" \
+            --with-boost="$(brew --prefix)" \
+            CC=/usr/bin/clang CXX=/usr/bin/clang++
+
+      - name: Build
+        run: |
+          for d in $CORE_SUBDIRS; do
+            make -C "$d" -j"$(sysctl -n hw.ncpu)"
+          done
+
+      - name: Install
+        run: |
+          for d in $CORE_SUBDIRS; do
+            make -C "$d" install
+          done
+
+      - name: Smoke test
+        run: |
+          "$PREFIX/bin/Dimemas" --version
+          "$PREFIX/bin/prv2dim" --help
+
+      # Reported but not required: the GUI build currently fails on macOS.
+      - name: Build Java GUI
+        continue-on-error: true
+        run: |
+          if grep -q '^am__append_1 = GUI' Makefile; then
+            make -C GUI
+          else
+            echo "Java tools not found by configure; GUI skipped"
+          fi
+
+      - name: Upload config.log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: config-log-${{ matrix.os }}
+          path: config.log
