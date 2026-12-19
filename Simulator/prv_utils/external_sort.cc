@@ -370,7 +370,12 @@ void ExternalSort::SortStatesAndComms( void )
 void ExternalSort::FlushRecords( void )
 {
   // sort(Records.begin(), Records.end());
+#if defined( __cpp_lib_execution )
   stable_sort( std::execution::par, Records.begin(), Records.begin() + CurrentRecord );
+#else
+  // Parallel algorithms are not available (e.g. Apple libc++): sort serially.
+  stable_sort( Records.begin(), Records.begin() + CurrentRecord );
+#endif
 
   for ( size_t i = 0; i < CurrentRecord; ++i )
   {

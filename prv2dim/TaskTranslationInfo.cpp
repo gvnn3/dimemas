@@ -780,7 +780,8 @@ bool TaskTranslationInfo::ToDimemas( Event_t CurrentEvent )
             return false;
         }
 
-        t_event_block tmpCurrentBlock{ CurrentBlock.first, CurrentBlock.second };
+        t_event_block tmpCurrentBlock{ static_cast<unsigned long int>( CurrentBlock.first ),
+                                        static_cast<unsigned long int>( CurrentBlock.second ) };
         if ( CUDAEventEncoding_Is_CUDATransferBlock( tmpCurrentBlock ) && AcceleratorThread == ACCELERATOR_HOST && !existCommInCudaBurst )
         {
           if ( Dimemas_NX_ImmediateSend( TemporaryFile, TaskId, ThreadId, TaskId, 1, 0, 0, (INT64)CUDA_TAG ) < 0 )
